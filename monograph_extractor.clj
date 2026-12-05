@@ -66,9 +66,10 @@
                    "--data-raw" (json/generate-string payload)
                    (str base-url "/graphql"))
         parsed (json/parse-string raw true)]
-    (println "DEBUG response keys:" (keys (:data parsed)))
-    (when (:errors parsed)
-      (println "ERRORS:" (:errors parsed)))
+    (when-let [errors (seq (:errors parsed))]
+      (doseq [e errors] (println "Monograph error:" (:message e)))
+      (when (nil? (:data parsed))
+        (throw (ex-info "Query failed; no CSV written" {:errors errors}))))
     parsed))
 
 ;; ---------------------------------------------------------------------------
@@ -113,10 +114,11 @@
    fragment GanttProjectRow on GanttChartRow {
      assigned hoursConsumed hoursPlanned href id number status color name slug
      startDate endDate showMoneyGantt showMoneyGanttHoverCard showInvoicedData
-     showStayOnBudgetAlerts clientName isCollaborative isActingAsLead
+     showStayOnBudgetAlerts clientName isCollaborative
      address { id line1 line2 city state zipcode country }
      phases {
-       id startDate endDate rolesCount hoursPlanned hoursConsumed
+       id startDate endDate rolesCount rolesWithoutHoursCount
+       rolesWithAssignedProfilesCount assignedProfilesCount hoursPlanned hoursConsumed
        planned logged invoiced paid allocated isCollaborative
        type { id name abbr feeType status budget }
        milestones { name date completed isCollaborative completedTasksCount tasksCount }
@@ -167,7 +169,7 @@
    :projectId :projectNumber :projectName :projectSlug :clientName
    :projectStatus :projectColor :projectStart :projectEnd
    :projectHoursPlanned :projectHoursConsumed :projectAssigned
-   :projectHref :isCollaborative :isActingAsLead
+   :projectHref :isCollaborative
    :showMoneyGantt :showMoneyGanttHoverCard :showInvoicedData :showStayOnBudgetAlerts
    ;; Address
    :addressLine1 :addressLine2 :addressCity :addressState :addressZipcode :addressCountry
@@ -207,7 +209,6 @@
                :projectAssigned                (:assigned proj)
                :projectHref                    (:href proj)
                :isCollaborative                (:isCollaborative proj)
-               :isActingAsLead                 (:isActingAsLead proj)
                :showMoneyGantt                 (:showMoneyGantt proj)
                :showMoneyGanttHoverCard        (:showMoneyGanttHoverCard proj)
                :showInvoicedData               (:showInvoicedData proj)
@@ -264,7 +265,7 @@
          totalCount
          pageInfo { endCursor hasNextPage }
          nodes {
-           projectColor projectId projectName projectNumber projectActingAsLead
+           projectColor projectId projectName projectNumber
            clientName totalInvoiced historicalBilledAmount lastInvoiceTotal
            totalPlannedServices percentComplete totalUnbilled totalWriteOffs projectLink
            phases {
@@ -279,7 +280,7 @@
    }")
 
 (def billing-phases-headers
-  [:projectId :projectNumber :projectName :clientName :projectActingAsLead :projectColor
+  [:projectId :projectNumber :projectName :clientName :projectColor
    :projectTotalInvoiced :projectHistoricalBilled :projectLastInvoiceTotal
    :projectTotalPlanned :projectPercentComplete :projectTotalUnbilled :projectTotalWriteOffs
    :projectLink
@@ -295,7 +296,6 @@
              :projectNumber           (:projectNumber proj)
              :projectName             (:projectName proj)
              :clientName              (:clientName proj)
-             :projectActingAsLead     (:projectActingAsLead proj)
              :projectColor            (:projectColor proj)
              :projectTotalInvoiced    (:totalInvoiced proj)
              :projectHistoricalBilled (:historicalBilledAmount proj)
